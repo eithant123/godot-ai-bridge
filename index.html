@@ -43,7 +43,7 @@ pre.d{background:#0d1322;border-radius:10px;padding:8px;overflow-x:auto;font:12p
 </style>
 </head>
 <body>
-<header><h1>Godot AI Bridge <span class="mu" style="font-weight:400">v0.6</span></h1><div id="estado"></div></header>
+<header><h1>Godot AI Bridge <span class="mu" style="font-weight:400">v0.7</span></h1><div id="estado"></div></header>
 <main>
 <section id="t-proy">
 <h2>Proyecto</h2>
@@ -141,7 +141,7 @@ let tt;function toast(m,err){const t=$("#toast");t.textContent=m;t.className="on
 document.addEventListener("click",e=>{const b=e.target.closest("button,.file span");if(b)toast("✔ Clic recibido: "+(b.textContent||"").trim().slice(0,30))},true);
 window.addEventListener("error",e=>toast("Error en la app: "+e.message,true));
 window.addEventListener("unhandledrejection",e=>toast("Error: "+((e.reason&&e.reason.message)||e.reason),true));
-toast("✔ La app cargó bien (v0.6)");
+toast("✔ La app cargó bien (v0.7)");
 
 async function copiar(t){try{await navigator.clipboard.writeText(t);toast("Código copiado ("+t.length+" caracteres)")}catch(e){try{const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();document.execCommand("copy");a.remove();toast("Código copiado")}catch(x){toast("No se pudo copiar",true)}}}
 
@@ -249,11 +249,12 @@ function drawCambios(){
   const nuevo=!(c.ruta in files)&&c.est==="pendiente"||c.antes===null;
   const tag=c.est==="pendiente"?'<span class="tag nw">'+(nuevo?"Archivo nuevo":"Modificación")+"</span>":c.est==="aplicado"?'<span class="tag ok">Aplicado</span>':'<span class="tag no">Rechazado</span>';
   const base=c.est==="pendiente"?(files[c.ruta]??null):c.antes;
-  return '<div class="card"><b style="word-break:break-all">'+esc(c.ruta)+"</b> "+tag+'<pre class="d">'+diffHtml(base,c.despues)+"</pre>"+(c.est==="pendiente"?'<div class="row"><button class="btn g" data-a="ok" data-i="'+i+'">Aprobar y aplicar</button><button class="btn s" data-a="no" data-i="'+i+'">Rechazar</button></div>':"")+'<button class="btn s" style="margin-top:8px;width:100%" data-a="cp" data-i="'+i+'">Copiar código completo</button></div>'
+  return '<div class="card"><b style="word-break:break-all">'+esc(c.ruta)+"</b> "+tag+'<pre class="d">'+diffHtml(base,c.despues)+"</pre>"+(c.est==="pendiente"?'<div class="row"><button class="btn g" data-a="ok" data-i="'+i+'">Aprobar y aplicar</button><button class="btn s" data-a="no" data-i="'+i+'">Rechazar</button></div><button class="btn" style="margin-top:8px;width:100%" data-a="go" data-i="'+i+'">Aprobar y enviar a Godot</button>':(c.est==="aplicado"?'<button class="btn" style="margin-top:8px;width:100%" data-a="go" data-i="'+i+'">Enviar a Godot</button>':""))+'<button class="btn s" style="margin-top:8px;width:100%" data-a="cp" data-i="'+i+'">Copiar código completo</button></div>'
  }).join(""):'<p class="mu">Cuando la IA proponga cambios aparecerán aquí para que los revises. Nada se aplica sin tu aprobación.</p>';
  $("cambios").querySelectorAll("button").forEach(b=>b.onclick=()=>{
   const c=cambios[b.dataset.i];
   if(b.dataset.a==="cp"){copiar(c.despues);return}
+  if(b.dataset.a==="go"){if(c.est==="pendiente"){c.antes=c.ruta in files?files[c.ruta]:null;files[c.ruta]=c.despues;sel.add(c.ruta);c.est="aplicado";logH(c,"aplicado")}enviarGodot(c);draw();return}
   if(b.dataset.a==="no"){c.est="rechazado";logH(c,"rechazado")}
   else{c.antes=c.ruta in files?files[c.ruta]:null;files[c.ruta]=c.despues;sel.add(c.ruta);c.est="aplicado";logH(c,"aplicado")}
   draw();
@@ -334,6 +335,14 @@ function drawLecs(){
 }
 $("bLec").onclick=()=>{const t=$("lecIn").value.trim();if(!t)return toast("Escribe la lección primero",true);const l={id:uid(),texto:t};lecs.unshift(l);svL();$("lecIn").value="";toast("Lección guardada");sbPush([l]);draw()};
 $("bAnot").onclick=()=>{ir("lec");$("lecIn").value="Error: \nCorrecto: ";$("lecIn").focus()};
+
+/* Enviar cambios a Godot (tabla gab_cambios) */
+async function enviarGodot(c){
+ if(!sbOn())return toast("Primero guarda la conexión de Supabase en Lecciones",true);
+ try{const r=await fetch(sb.url.replace(/\/+$/,"")+"/rest/v1/gab_cambios",{method:"POST",headers:Object.assign(sbH(),{Prefer:"return=minimal"}),body:JSON.stringify({id:uid(),ruta:c.ruta,contenido:c.despues,estado:"pendiente"})});
+  if(!r.ok)throw new Error(r.status+" "+(await r.text()).slice(0,200));toast("Enviado a Godot: "+c.ruta)}
+ catch(e){toast("No se pudo enviar a Godot: "+e.message,true)}
+}
 
 /* Supabase (tabla gab_lecciones) */
 function sbOn(){return !!(sb.url&&sb.key)}
